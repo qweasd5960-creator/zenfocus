@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZenFocus - 專注力計時器</title>
+    <!-- 引入 Tailwind CSS 進行快速樣式排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Inter) 提升數字與文字的質感 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;400;500&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            /* 隱藏捲軸，保持極簡 */
+            overflow: hidden; 
+        }
+        
+        .timer-text {
+            /* 讓數字等寬，未來倒數時才不會左右抖動 */
+            font-variant-numeric: tabular-nums; 
+            letter-spacing: -0.04em;
+        }
+
+        /* 背景微光暈效果 */
+        .bg-glow {
+            background: radial-gradient(circle at center, rgba(39, 39, 42, 0.4) 0%, rgba(9, 9, 11, 0) 70%);
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 h-screen w-screen flex flex-col relative selection:bg-zinc-800">
+
+    <!-- 背景裝飾：中央微弱的聚光燈效果 -->
+    <div class="absolute inset-0 bg-glow pointer-events-none z-0"></div>
+
+    <!-- 頂部列：登入狀態 -->
+    <header class="w-full p-6 sm:p-8 flex justify-end items-center absolute top-0 z-20">
+        <!-- 排行榜按鈕 -->
+        <button id="leaderboard-btn" class="mr-6 text-zinc-400 text-sm font-medium hover:text-yellow-500 transition-colors flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+            排行榜
+        </button>
+        <!-- 登入狀態 / 按鈕 -->
+        <div class="flex items-center">
+            <button id="header-login-btn" class="text-zinc-400 text-sm font-medium hover:text-zinc-100 transition-colors">
+                登入 / 註冊
+            </button>
+            <div id="header-user-info" class="hidden text-zinc-400 text-sm font-medium flex items-center gap-3">
+                <span id="username-display" class="text-zinc-300"></span>
+                <button id="logout-btn" class="text-xs border border-zinc-700 px-2 py-1 rounded hover:bg-zinc-800 transition-colors">登出</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-1 flex flex-col items-center justify-center z-10 gap-12 sm:gap-16">
+        
+        <!-- App 標題 (微小、淡色，保持極簡) -->
+        <h1 class="text-zinc-500 tracking-[0.3em] text-xs sm:text-sm uppercase font-medium">
+            ZenFocus
+        </h1>
+
+        <!-- 大倒數計時器 -->
+        <div id="timer-display" class="timer-text text-8xl sm:text-[10rem] md:text-[12rem] leading-none font-extralight text-zinc-50 drop-shadow-lg transition-opacity duration-300">
+            25:00
+        </div>
+
+        <!-- 控制按鈕區 -->
+        <div class="flex items-center gap-4 sm:gap-6">
+            <!-- 設定按鈕 -->
+            <button id="setting-btn" class="px-6 py-3 sm:px-8 sm:py-4 rounded-full border border-zinc-800 bg-transparent text-zinc-400 text-sm sm:text-base font-medium hover:text-zinc-100 hover:bg-zinc-800/50 transition-all duration-300 active:scale-95 opacity-50 cursor-not-allowed" disabled>
+                設定
+            </button>
+
+            <!-- 重設按鈕 (次要按鈕) -->
+            <button id="reset-btn" class="px-6 py-3 sm:px-8 sm:py-4 rounded-full border border-zinc-800 bg-transparent text-zinc-400 text-sm sm:text-base font-medium hover:text-zinc-100 hover:bg-zinc-800/50 transition-all duration-300 active:scale-95 opacity-50 cursor-not-allowed" disabled>
+                重設
+            </button>
+
+            <!-- 開始按鈕 (主要按鈕) -->
+            <button id="start-btn" class="px-10 py-3 sm:px-12 sm:py-4 rounded-full bg-zinc-100 text-zinc-950 text-sm sm:text-base font-medium hover:bg-white hover:shadow-[0_0_30px_rgba(255,255,255,0.15)] transition-all duration-300 active:scale-95">
+                開始 (需登入)
+            </button>
+        </div>
+
+    </main>
+
+    <!-- 登入/註冊彈窗 (預設隱藏) -->
+    <div id="auth-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md transition-opacity">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 w-full max-w-sm shadow-2xl relative">
+            <!-- 關閉按鈕 -->
+            <button id="close-modal-btn" class="absolute top-4 right-4 text-zinc-500 hover:text-zinc-300 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+
+            <h2 id="modal-title" class="text-2xl font-medium text-zinc-100 mb-6 tracking-wide">登入 ZenFocus</h2>
+            
+            <form id="auth-form" class="flex flex-col gap-4">
+                <div>
+                    <label class="block text-xs text-zinc-500 mb-1 ml-1">帳號</label>
+                    <input type="text" id="username-input" required placeholder="請輸入帳號" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-3 text-zinc-100 text-sm focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all">
+                </div>
+                <div>
+                    <label class="block text-xs text-zinc-500 mb-1 ml-1">密碼</label>
+                    <input type="password" id="password-input" required placeholder="••••••••" class="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-3 text-zinc-100 text-sm focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all">
+                </div>
+                
+                <!-- 錯誤訊息提示區 -->
+                <div id="auth-error" class="hidden text-red-400 text-xs ml-1"></div>
+
+                <button type="submit" id="auth-submit-btn" class="w-full mt-2 bg-zinc-100 text-zinc-950 rounded-lg px-4 py-3 text-sm font-medium hover:bg-white transition-all active:scale-95 flex justify-center items-center gap-2">
+                    <span>登入</span>
+                    <!-- 載入中動畫 (預設隱藏) -->
+                    <svg id="auth-loading" class="hidden animate-spin h-4 w-4 text-zinc-900" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                </button>
+            </form>
+
+            <div class="mt-6 text-center text-xs text-zinc-500">
+                <span id="auth-switch-text">還沒有帳號嗎？</span>
+                <button id="auth-switch-btn" class="text-zinc-300 hover:text-white underline underline-offset-2 ml-1 transition-colors">
+                    立即註冊
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 時間設定彈窗 (預設隱藏) -->
+    <div id="time-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md transition-opacity">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 w-full max-w-xs shadow-2xl relative">
+            <h2 class="text-xl font-medium text-zinc-100 mb-6 tracking-wide text-center">設定時間</h2>
+            <div class="flex items-center justify-center gap-4 mb-6">
+                <div class="flex flex-col items-center">
+                    <input type="number" id="min-input" value="25" min="0" max="99" class="w-20 bg-zinc-950 border border-zinc-800 rounded-lg text-center text-3xl py-3 text-zinc-100 focus:outline-none focus:border-zinc-500 transition-all tabular-nums">
+                    <span class="text-xs text-zinc-500 mt-2">分鐘</span>
+                </div>
+                <span class="text-3xl text-zinc-500 pb-6">:</span>
+                <div class="flex flex-col items-center">
+                    <input type="number" id="sec-input" value="0" min="0" max="59" class="w-20 bg-zinc-950 border border-zinc-800 rounded-lg text-center text-3xl py-3 text-zinc-100 focus:outline-none focus:border-zinc-500 transition-all tabular-nums">
+                    <span class="text-xs text-zinc-500 mt-2">秒數</span>
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button id="cancel-time-btn" class="flex-1 py-3 rounded-lg border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-all">取消</button>
+                <button id="save-time-btn" class="flex-1 py-3 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white transition-all font-medium">儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 排行榜彈窗 (預設隱藏) -->
+    <div id="leaderboard-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md transition-opacity">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 w-full max-w-sm shadow-2xl relative">
+            <button id="close-leaderboard-btn" class="absolute top-4 right-4 text-zinc-500 hover:text-zinc-300 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+            <h2 class="text-xl font-medium text-zinc-100 mb-6 tracking-wide text-center flex justify-center items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-yellow-500"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+                專注排行榜
+            </h2>
+            <div id="leaderboard-content" class="flex flex-col gap-2">
+                <!-- 排行榜內容將透過 JS 動態產生 -->
+                <div class="text-center text-zinc-500 py-4 text-sm">載入中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 完成提示訊息 (Toast) -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-zinc-800 border border-zinc-700 text-zinc-100 px-6 py-3 rounded-full shadow-lg transition-all duration-300 transform translate-y-20 opacity-0 z-50 text-sm flex items-center gap-2 pointer-events-none">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        <span id="toast-msg">專注完成！已記錄您的成就。</span>
+    </div>
+
+    <!-- 應用程式邏輯 -->
+    <script>
+        // === 狀態管理 ===
+        let isLoggedIn = false;
+        let isLoginMode = true; // true: 登入模式, false: 註冊模式
+        let timerInterval = null;
+        let defaultTime = 25 * 60; // 預設 25 分鐘
+        let timeLeft = defaultTime;
+        let isRunning = false;
+
+        // --- 已經替換為您專屬的 Google Apps Script 部署網址 ---
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwHjBo5o9czQj0O8MbFzssGWUwfHWYlSQHlj6qSqgw-qtmm2is_ynshg87cVLySEDz5Bw/exec";
+
+        // === DOM 元素 ===
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const settingBtn = document.getElementById('setting-btn');
+        const timerDisplay = document.getElementById('timer-display');
+        
+        const headerLoginBtn = document.getElementById('header-login-btn');
+        const headerUserInfo = document.getElementById('header-user-info');
+        const usernameDisplay = document.getElementById('username-display');
+        const logoutBtn = document.getElementById('logout-btn');
+
+        const authModal = document.getElementById('auth-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const modalTitle = document.getElementById('modal-title');
+        const authForm = document.getElementById('auth-form');
+        const usernameInput = document.getElementById('username-input');
+        const passwordInput = document.getElementById('password-input');
+        const authSubmitBtn = document.getElementById('auth-submit-btn');
+        const authSubmitText = authSubmitBtn.querySelector('span');
+        const authLoading = document.getElementById('auth-loading');
+        const authError = document.getElementById('auth-error');
+        const authSwitchText = document.getElementById('auth-switch-text');
+        const authSwitchBtn = document.getElementById('auth-switch-btn');
+
+        const timeModal = document.getElementById('time-modal');
+        const minInput = document.getElementById('min-input');
+        const secInput = document.getElementById('sec-input');
+        const cancelTimeBtn = document.getElementById('cancel-time-btn');
+        const saveTimeBtn = document.getElementById('save-time-btn');
+
+        const leaderboardBtn = document.getElementById('leaderboard-btn');
+        const leaderboardModal = document.getElementById('leaderboard-modal');
+        const closeLeaderboardBtn = document.getElementById('close-leaderboard-btn');
+        const leaderboardContent = document.getElementById('leaderboard-content');
+        
+        const toast = document.getElementById('toast');
+        const toastMsg = document.getElementById('toast-msg');
+
+        // === 模擬用變數 (本機測試用) ===
+        let currentUsername = "";
+        let mockLeaderboard = [
+            { username: 'ZenMaster', sessions: 42, minutes: 1050 },
+            { username: 'FocusNinja', sessions: 35, minutes: 875 },
+            { username: 'StudyHard', sessions: 28, minutes: 700 },
+            { username: 'TomatoKing', sessions: 20, minutes: 500 },
+            { username: 'Newbie', sessions: 5, minutes: 125 }
+        ];
+
+        // === 介面更新邏輯 ===
+        function updateUI() {
+            if (isLoggedIn) {
+                headerLoginBtn.classList.add('hidden');
+                headerUserInfo.classList.remove('hidden');
+                startBtn.innerText = isRunning ? "暫停" : "開始";
+                
+                resetBtn.disabled = false;
+                resetBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                
+                // 運行中不可設定時間
+                settingBtn.disabled = isRunning;
+                if (isRunning) {
+                    settingBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                } else {
+                    settingBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                }
+
+                timerDisplay.classList.remove('opacity-50');
+            } else {
+                headerLoginBtn.classList.remove('hidden');
+                headerUserInfo.classList.add('hidden');
+                startBtn.innerText = "開始 (需登入)";
+                
+                resetBtn.disabled = true;
+                resetBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                
+                settingBtn.disabled = true;
+                settingBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+                timerDisplay.classList.add('opacity-50'); // 未登入時稍微讓計時器變暗
+                
+                // 重設計時器狀態
+                clearInterval(timerInterval);
+                isRunning = false;
+                timeLeft = defaultTime;
+                updateTimerDisplay();
+            }
+        }
+
+        function updateTimerDisplay() {
+            const minutes = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+            const seconds = (timeLeft % 60).toString().padStart(2, '0');
+            timerDisplay.innerText = `${minutes}:${seconds}`;
+        }
+
+        function toggleModal(show) {
+            if (show) {
+                authModal.classList.remove('hidden');
+            } else {
+                authModal.classList.add('hidden');
+                authError.classList.add('hidden');
+                authForm.reset();
+            }
+        }
+
+        function switchAuthMode() {
+            isLoginMode = !isLoginMode;
+            authError.classList.add('hidden');
+            if (isLoginMode) {
+                modalTitle.innerText = "登入 ZenFocus";
+                authSubmitText.innerText = "登入";
+                authSwitchText.innerText = "還沒有帳號嗎？";
+                authSwitchBtn.innerText = "立即註冊";
+            } else {
+                modalTitle.innerText = "註冊 ZenFocus";
+                authSubmitText.innerText = "註冊";
+                authSwitchText.innerText = "已經有帳號了？";
+                authSwitchBtn.innerText = "直接登入";
+            }
+        }
+
+        function setLoading(isLoading) {
+            if (isLoading) {
+                authSubmitBtn.disabled = true;
+                authSubmitText.innerText = isLoginMode ? "登入中..." : "註冊中...";
+                authLoading.classList.remove('hidden');
+                authSubmitBtn.classList.add('opacity-80', 'cursor-not-allowed');
+            } else {
+                authSubmitBtn.disabled = false;
+                authSubmitText.innerText = isLoginMode ? "登入" : "註冊";
+                authLoading.classList.add('hidden');
+                authSubmitBtn.classList.remove('opacity-80', 'cursor-not-allowed');
+            }
+        }
+
+        function showError(msg) {
+            authError.innerText = msg;
+            authError.classList.remove('hidden');
+        }
+
+        function toggleTimeModal(show) {
+            if (show) {
+                minInput.value = Math.floor(defaultTime / 60);
+                secInput.value = defaultTime % 60;
+                timeModal.classList.remove('hidden');
+            } else {
+                timeModal.classList.add('hidden');
+            }
+        }
+
+        // === 事件監聽 ===
+
+        headerLoginBtn.addEventListener('click', () => toggleModal(true));
+        
+        startBtn.addEventListener('click', () => {
+            if (!isLoggedIn) {
+                toggleModal(true); // 未登入則強制開啟彈窗
+                return;
+            }
+            
+            // 已登入的計時器邏輯
+            if (isRunning) {
+                clearInterval(timerInterval);
+                isRunning = false;
+                startBtn.innerText = "開始";
+                updateUI(); // 更新按鈕狀態
+            } else {
+                isRunning = true;
+                startBtn.innerText = "暫停";
+                updateUI(); // 更新按鈕狀態
+                timerInterval = setInterval(() => {
+                    if (timeLeft > 0) {
+                        timeLeft--;
+                        updateTimerDisplay();
+                    } else {
+                        // === 計時結束 ===
+                        clearInterval(timerInterval);
+                        isRunning = false;
+                        startBtn.innerText = "開始";
+                        updateUI();
+                        
+                        // 記錄成就 (將顯示 Toast 的邏輯移入此函數中，確保有真實寫入才跳通知)
+                        recordAchievement(defaultTime);
+                        
+                        // 重置計時器
+                        timeLeft = defaultTime;
+                        updateTimerDisplay();
+                    }
+                }, 1000);
+            }
+        });
+
+        resetBtn.addEventListener('click', () => {
+            if (!isLoggedIn) return;
+            clearInterval(timerInterval);
+            isRunning = false;
+            timeLeft = defaultTime;
+            updateTimerDisplay();
+            startBtn.innerText = "開始";
+            updateUI(); // 更新按鈕狀態
+        });
+
+        settingBtn.addEventListener('click', () => {
+            if (!isLoggedIn || isRunning) return;
+            toggleTimeModal(true);
+        });
+
+        cancelTimeBtn.addEventListener('click', () => toggleTimeModal(false));
+
+        saveTimeBtn.addEventListener('click', () => {
+            let m = parseInt(minInput.value) || 0;
+            let s = parseInt(secInput.value) || 0;
+            
+            // 防呆處理
+            if (m < 0) m = 0;
+            if (s < 0) s = 0;
+            if (m === 0 && s === 0) {
+                m = 25; // 避免設定為 0 秒
+            }
+            if (s > 59) {
+                m += Math.floor(s / 60);
+                s = s % 60;
+            }
+
+            defaultTime = (m * 60) + s;
+            timeLeft = defaultTime;
+            updateTimerDisplay();
+            toggleTimeModal(false);
+        });
+
+        closeModalBtn.addEventListener('click', () => toggleModal(false));
+        authSwitchBtn.addEventListener('click', switchAuthMode);
+        
+        authModal.addEventListener('click', (e) => {
+            if (e.target === authModal) toggleModal(false);
+        });
+
+        timeModal.addEventListener('click', (e) => {
+            if (e.target === timeModal) toggleTimeModal(false);
+        });
+
+        // === 排行榜與成就記錄邏輯 ===
+        
+        function showToast(msg) {
+            toastMsg.innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        async function recordAchievement(seconds) {
+            // 改為無條件進位：即使測試只設定 5 秒，也會算作 1 分鐘，方便您測試
+            const minutes = Math.ceil(seconds / 60);
+
+            const payload = {
+                action: 'record_session',
+                username: currentUsername,
+                minutes: minutes
+            };
+
+            if (GOOGLE_SCRIPT_URL === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL") {
+                // 模擬模式：更新本地假資料
+                let userRecord = mockLeaderboard.find(u => u.username === currentUsername);
+                if(userRecord) {
+                    userRecord.sessions += 1;
+                    userRecord.minutes += minutes;
+                } else {
+                    mockLeaderboard.push({ username: currentUsername, sessions: 1, minutes: minutes });
+                }
+                showToast(`(模擬) 專注完成！已為您記錄 ${minutes} 分鐘。`);
+                return;
+            }
+
+            try {
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    body: JSON.stringify(payload),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                
+                const result = await response.json();
+                if (!result.success) {
+                    // 如果後端回報錯誤，顯示在畫面上
+                    console.error("寫入試算表失敗:", result.message);
+                    showToast(`寫入失敗：${result.message}`);
+                } else {
+                    // 寫入成功才顯示成功訊息
+                    console.log("寫入試算表成功！");
+                    showToast(`專注完成！已為您記錄 ${minutes} 分鐘。`);
+                }
+            } catch (err) {
+                console.error("Record achievement failed:", err);
+                showToast(`連線失敗，無法記錄成績 (請檢查 GAS 部署)`);
+            }
+        }
+
+        async function fetchLeaderboard() {
+            leaderboardModal.classList.remove('hidden');
+            leaderboardContent.innerHTML = '<div class="text-center text-zinc-500 py-4 text-sm">載入中...</div>';
+
+            if (GOOGLE_SCRIPT_URL === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL") {
+                // 模擬模式：排序本地假資料
+                await new Promise(r => setTimeout(r, 600)); // 模擬延遲
+                const sortedData = [...mockLeaderboard].sort((a, b) => b.minutes - a.minutes).slice(0, 5);
+                renderLeaderboard(sortedData);
+                return;
+            }
+
+            try {
+                // 加入 redirect: 'follow' 處理 GAS 預設的 302 轉向
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    body: JSON.stringify({ action: 'get_leaderboard' }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                const result = await response.json();
+                if(result.success) {
+                    renderLeaderboard(result.data);
+                } else {
+                    leaderboardContent.innerHTML = '<div class="text-center text-red-400 py-4 text-sm">載入失敗，請稍後再試</div>';
+                }
+            } catch (err) {
+                console.error("Leaderboard Error:", err);
+                leaderboardContent.innerHTML = '<div class="text-center text-red-400 py-4 text-sm">連線被拒：請確認 GAS 部署是否開放為「所有人」</div>';
+            }
+        }
+
+        function renderLeaderboard(data) {
+            if(!data || data.length === 0) {
+                leaderboardContent.innerHTML = '<div class="text-center text-zinc-500 py-4 text-sm">目前尚無資料</div>';
+                return;
+            }
+            
+            leaderboardContent.innerHTML = '';
+            data.forEach((user, index) => {
+                const isCurrent = user.username === currentUsername;
+                const rankColor = index === 0 ? 'text-yellow-400' : index === 1 ? 'text-zinc-300' : index === 2 ? 'text-orange-400' : 'text-zinc-500';
+                
+                const item = document.createElement('div');
+                item.className = `flex items-center justify-between p-3 rounded-lg ${isCurrent ? 'bg-zinc-800 border border-zinc-700' : 'bg-zinc-950/50'}`;
+                item.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="font-bold w-5 text-center ${rankColor}">${index + 1}</span>
+                        <span class="text-zinc-200 text-sm font-medium truncate max-w-[120px] sm:max-w-[160px]">${isCurrent ? user.username + ' (你)' : user.username}</span>
+                    </div>
+                    <div class="text-right text-xs text-zinc-400 min-w-max">
+                        <div class="text-zinc-100 font-medium">${user.minutes} 分鐘</div>
+                        <div>${user.sessions} 次</div>
+                    </div>
+                `;
+                leaderboardContent.appendChild(item);
+            });
+        }
+
+        leaderboardBtn.addEventListener('click', fetchLeaderboard);
+        closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.classList.add('hidden'));
+        leaderboardModal.addEventListener('click', (e) => {
+            if (e.target === leaderboardModal) leaderboardModal.classList.add('hidden');
+        });
+
+        logoutBtn.addEventListener('click', () => {
+            isLoggedIn = false;
+            updateUI();
+        });
+
+        // === 表單提交 (串接 Google Apps Script) ===
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            authError.classList.add('hidden');
+            
+            const username = usernameInput.value.trim();
+            const password = passwordInput.value;
+
+            if (!username || !password) {
+                showError("請填寫帳號與密碼");
+                return;
+            }
+
+            setLoading(true);
+
+            const payload = {
+                action: isLoginMode ? 'login' : 'register',
+                username: username,
+                password: password 
+            };
+
+            try {
+                // 如果尚未填寫真實的 GAS URL，這裡使用模擬邏輯以便您測試介面
+                if (GOOGLE_SCRIPT_URL === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL") {
+                    console.log("尚未設定 GAS URL，使用模擬登入/註冊...");
+                    await new Promise(resolve => setTimeout(resolve, 1500)); // 模擬網路延遲
+                    
+                    isLoggedIn = true;
+                    currentUsername = username; // 記錄目前使用者
+                    usernameDisplay.innerText = username;
+                    toggleModal(false);
+                    updateUI();
+                    setLoading(false);
+                    return;
+                }
+
+                // 真實的 Fetch 請求 (傳送給 Google Apps Script)
+                // 加入 redirect: 'follow' 處理 GAS 預設的 302 轉向
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    redirect: 'follow', 
+                    body: JSON.stringify(payload),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' } // 使用 text/plain 避免跨網域(CORS) preflight 錯誤
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    isLoggedIn = true;
+                    currentUsername = username; // 記錄目前使用者
+                    usernameDisplay.innerText = username;
+                    toggleModal(false);
+                    updateUI();
+                } else {
+                    showError(result.message || "發生錯誤，請稍後再試");
+                }
+
+            } catch (error) {
+                console.error("Auth Error:", error);
+                // 針對 Failed to fetch 給予更明確的除錯提示
+                if (error.message && error.message.includes("Failed to fetch")) {
+                    showError("連線被拒：請重新部署 GAS，並確認「誰可以存取」已設為「所有人」。");
+                } else {
+                    showError("連線錯誤，請確認網址或網路狀態");
+                }
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // 初始化 UI
+        updateUI();
+
+    </script>
+</body>
+</html>
